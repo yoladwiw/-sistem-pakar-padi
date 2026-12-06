@@ -1,71 +1,47 @@
+"""Uji 11 kasus (TC01-TC11) dari Bab III plus database.
+Jalankan dari folder proyek:  python tests/test_forward_chaining.py
+"""
 import os
 import sys
-import unittest
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from core import database as db
+from core.forward_chaining import forward_chaining
 
-from engine.forward_chaining import ForwardChaining  # noqa: E402
-from knowledge.penyakit import PENYAKIT  # noqa: E402
+DB = os.path.join(tempfile.mkdtemp(), "uji.db")
+db.siapkan(DB)
+aturan = db.ambil_aturan(DB)
 
+KASUS = [
+    ("TC01", ["G01", "G02"], {"P01"}), ("TC02", ["G01", "G03"], {"P01"}),
+    ("TC03", ["G04", "G05", "G06"], {"P02"}), ("TC04", ["G07"], {"P02"}),
+    ("TC05", ["G08", "G10", "G11"], {"P03"}), ("TC06", ["G08", "G09", "G12"], {"P03"}),
+    ("TC07", ["G13", "G14"], {"P04"}), ("TC08", ["G15", "G16"], {"P05"}),
+    ("TC09", ["G04", "G05", "G06", "G10"], {"P02"}),
+    ("TC10", ["G01"], set()), ("TC11", ["G15"], set()),
+]
+ok = 0
+for kode, gejala, harapan in KASUS:
+    hasil = set(forward_chaining(gejala, aturan))
+    sesuai = hasil == harapan
+    ok += sesuai
+    print(f"{kode} {gejala} -> {sorted(hasil) or 'Tidak teridentifikasi'} [{'Sesuai' if sesuai else 'TIDAK SESUAI'}]")
+print(f"Akurasi: {ok}/{len(KASUS)} = {ok / len(KASUS) * 100:.0f}%")
+assert ok == len(KASUS)
 
-class TestForwardChaining(unittest.TestCase):
-    def setUp(self):
-        self.mesin = ForwardChaining()
+# dua penyakit sekaligus, tanpa duplikat
+assert forward_chaining(["G01", "G02", "G03", "G07"], aturan) == {"P01": ["R1", "R2"], "P02": ["R4"]}
 
-    def ids(self, hasil):
-        return [p["id"] for p in hasil.penyakit]
+# riwayat: satu baris per penyakit, satu baris kosong bila tidak teridentifikasi
+db.simpan_riwayat("Budi", ["G07"], {"P02": ["R4"]}, DB)
+db.simpan_riwayat("Ani", ["G01"], {}, DB)
+r = db.daftar_riwayat(DB)
+assert len(r) == 2 and r[0]["hasil"] == "Tidak teridentifikasi" and r[1]["rule_terpenuhi"] == "R4"
 
-    def test_basis_pengetahuan_valid(self):
-        # konstruktor memvalidasi semua kode; jika salah akan ValueError
-        ForwardChaining()
-
-    def test_semua_gejala_khas_mendiagnosa_penyakitnya(self):
-        for id_p, data in PENYAKIT.items():
-            hasil = self.mesin.diagnosa(data["gejala"])
-            self.assertEqual(self.ids(hasil)[0], id_p, f"{id_p} tidak terdiagnosa")
-            self.assertEqual(hasil.kecocokan[id_p], 1.0)
-
-    def test_blast_daun_dan_leher_malai(self):
-        hasil = self.mesin.diagnosa(["G01", "G02", "G16"])
-        self.assertEqual(self.ids(hasil), ["P02"])
-        self.assertIn("K01", hasil.fakta_akhir)
-
-    def test_inferensi_berantai_urutan_aturan(self):
-        hasil = self.mesin.diagnosa(["G06", "G07", "G08"])
-        urutan = [l.id_aturan for l in hasil.jejak]
-        self.assertLess(urutan.index("R09"), urutan.index("R10"))
-        self.assertEqual(self.ids(hasil), ["P01"])
-
-    def test_bercak_coklat_saja(self):
-        hasil = self.mesin.diagnosa(["G03", "G04", "G05"])
-        self.assertEqual(self.ids(hasil), ["P03"])
-
-    def test_tungro_dari_wereng(self):
-        hasil = self.mesin.diagnosa(["G11", "G12", "G15"])
-        self.assertEqual(self.ids(hasil), ["P04"])
-
-    def test_gejala_kurang_hanya_dugaan(self):
-        hasil = self.mesin.diagnosa(["G01"])
-        self.assertFalse(hasil.terdiagnosa)
-        self.assertEqual(hasil.dugaan[0]["id"], "P02")
-
-    def test_tanpa_gejala(self):
-        hasil = self.mesin.diagnosa([])
-        self.assertFalse(hasil.terdiagnosa)
-        self.assertEqual(hasil.jejak, [])
-
-    def test_gejala_tak_dikenal(self):
-        with self.assertRaises(ValueError):
-            self.mesin.diagnosa(["G99"])
-
-    def test_masukan_ganda_diabaikan(self):
-        hasil = self.mesin.diagnosa(["G11", "G11", "G12", "G15"])
-        self.assertEqual(hasil.gejala_input, ["G11", "G12", "G15"])
-
-    def test_kombinasi_dua_penyakit(self):
-        hasil = self.mesin.diagnosa(["G01", "G02", "G16", "G06", "G07", "G08"])
-        self.assertEqual(set(self.ids(hasil)), {"P01", "P02"})
-
-
-if __name__ == "__main__":
-    unittest.main()
+# CRUD rule: tambah valid, tolak penyakit tak dikenal, hapus penyakit menghapus rule dan solusinya
+assert db.simpan_aturan("R9", "P04", ["G13"], path=DB)[0]
+assert not db.simpan_aturan("R10", "P99", ["G13"], path=DB)[0]
+assert db.jalankan("DELETE FROM penyakit WHERE kode_penyakit='P05'", path=DB)[0]
+assert "R8" not in [x["kode_aturan"] for x in db.ambil_aturan(DB)] and not db.daftar_solusi("P05", DB)
+print("SEMUA UJI LULUS", db.hitung(DB))

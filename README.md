@@ -1,56 +1,41 @@
-# 🌾 Sistem Pakar Diagnosa Penyakit Daun Padi (Forward Chaining)
+# Sistem Pakar Diagnosa Penyakit Daun Padi (Forward Chaining)
 
-Aplikasi web Streamlit untuk mendiagnosa penyakit daun padi — **Hawar Daun Bakteri, Blas, Bercak Coklat, dan Tungro** — dengan metode Forward Chaining.
+Aplikasi web Streamlit sesuai rancangan Bab III. Alur: halaman masuk, lalu pilih **Pengguna**
+(cukup nama, tanpa kata sandi) atau **Admin** (login).
 
-## Struktur
-
-```
-Sistem-Pakar-Padi/
-├── app.py                      # antarmuka Streamlit
-├── requirements.txt
-├── .streamlit/config.toml      # tema warna
-├── assets/favicon.png          # ikon tab browser
-├── data/dataset/               # citra contoh: Bacterialblight, Blast, Brownspot, Tungro
-├── knowledge/
-│   ├── gejala.py               # fakta awal (G01..G17)
-│   ├── penyakit.py             # penyakit, penanganan, pencegahan
-│   └── aturan.py               # aturan JIKA-MAKA (R01..R17) + fakta antara (K01..K05)
-├── engine/forward_chaining.py  # mesin inferensi
-└── tests/test_forward_chaining.py
-```
-
-## Halaman
-
-- **Mulai:** Beranda, Panduan
-- **Diagnosa:** Diagnosa (cari gejala, contoh kasus, tingkat keyakinan, analisis gejala), Riwayat Diagnosa (unduh .csv)
-- **Pengetahuan:** Tentang Penyakit, Gejala dan Aturan (termasuk matriks gejala-penyakit), Mesin Inferensi (simulasi dan graf aturan)
-- **Data dan Evaluasi:** Galeri Dataset, Pengujian Sistem
-
-## Menjalankan
-
+## Menjalankan di komputer sendiri
 ```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows;  macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+copy .streamlit\secrets.toml.example .streamlit\secrets.toml   # lalu ganti sandi admin
 streamlit run app.py
 ```
+Saat pertama dibuka, database `data/pakar_padi.db` dibuat otomatis dan diisi dari `data/dataset.xlsx`.
+Untuk mengisi ulang dari Excel (menimpa data): `python -m data.seed`.
 
-Jika `streamlit.exe` diblokir Windows (Application Control), pakai `python app.py` atau `python -m streamlit run app.py`.
+## Gambar penyakit (foto asli)
 
-Jika perintah `streamlit` tidak dikenali, jalankan dengan: `python -m streamlit run app.py`
-(pastikan terminal berada di dalam folder `Sistem-Pakar-Padi`).
+Beranda dan hasil diagnosa menampilkan foto untuk kelima penyakit (`assets/gambar/P01.jpg` sampai `P05.jpg`).
+Foto bawaan pada proyek ini berasal dari unggahan pengguna dan dipetakan berdasarkan kode penyakit:
+P01 Blas Daun, P02 Hawar Daun Bakteri, P03 Tungro, P04 Bercak Cokelat, dan P05 Bercak Cokelat Sempit.
+Foto dapat diganti melalui salah satu cara berikut:
 
-Tes mesin inferensi: `python -m unittest discover -s tests`
+1. **Menu admin > Data Penyakit > Unggah gambar** (JPG/PNG, maks. 2 MB, sumber foto wajib diisi).
+2. **Satu foto per perintah**:
+   `python -m data.pasang_foto P01 "C:\unduhan\blast.jpg" "Kaggle: nama-dataset, pembuat, lisensi"`
+3. **Langsung dari dataset Kaggle** (perlu akun Kaggle dan `pip install kagglehub`):
+   `python -m data.ambil_gambar_kaggle pemilik/nama-dataset P01=Blast P02=Bacterial P03=Tungro P04=Brown`
+   Cek nama kelas di halaman dataset. Baca lisensinya dan cantumkan kreditnya. Penyakit yang tidak ada
+   kelasnya di dataset (mis. P05 bercak cokelat sempit) tetap memakai ilustrasi atau foto dari sumber lain.
 
-## Cara kerja Forward Chaining
+## Publikasi (Streamlit Community Cloud)
+1. Unggah proyek ke GitHub (`secrets.toml` dan `*.db` sudah ada di `.gitignore`).
+2. Hubungkan repositori di Streamlit Community Cloud, `app.py` sebagai berkas utama.
+3. Isi **Settings > Secrets** dengan bagian `[admin]` seperti di `secrets.toml.example`.
 
-1. Gejala yang dipilih menjadi *working memory*.
-2. Aturan yang semua premisnya ada di working memory dipicu; kesimpulannya menjadi fakta baru.
-3. Diulang sampai tidak ada fakta baru. Fakta berkode `P..` adalah hasil diagnosa.
+Catatan: berkas di Community Cloud tidak dijamin permanen. Data admin, riwayat, dan gambar unggahan
+dapat hilang saat aplikasi dimulai ulang. Untuk pemakaian jangka panjang, gunakan database daring.
 
-## Fitur navigasi
-
-- Setiap halaman (selain Beranda) punya tombol **Kembali** di bagian atas untuk kembali ke halaman sebelumnya.
-- Foto penyakit pada Beranda dan Tentang Penyakit diambil otomatis dari `data/dataset/` (gambar pertama tiap folder); bila belum ada, tampil penanda warna.
-
-## Dataset
-
-Taruh gambar `.jpg/.png` ke folder penyakit yang sesuai di `data/dataset/`; gambar tampil otomatis pada hasil diagnosa dan tab Dataset.
+## Pengujian
+`python tests/test_forward_chaining.py` menjalankan 11 kasus uji (TC01-TC11) dari Bab III.

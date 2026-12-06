@@ -1,6 +1,6 @@
+.streamlit/secrets.toml
+data/pakar_padi.db
 __pycache__/
 *.pyc
 .venv/
-venv/
-.streamlit/secrets.toml
 .DS_Store
